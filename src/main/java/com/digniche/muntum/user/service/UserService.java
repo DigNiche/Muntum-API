@@ -4,15 +4,24 @@ import com.digniche.muntum.Announcement.repository.AnnouncementRepository;
 import com.digniche.muntum.auth.dto.request.WithdrawRequest;
 import com.digniche.muntum.auth.service.AccessTokenService;
 import com.digniche.muntum.auth.service.AuthService;
+import com.digniche.muntum.curation.repository.CurationImageRepository;
+import com.digniche.muntum.curation.repository.CurationRepository;
+import com.digniche.muntum.curation.service.CurationService;
+import com.digniche.muntum.curationlike.service.CurationLikeService;
+import com.digniche.muntum.curator.entity.CuratorApplicationStatus;
 import com.digniche.muntum.curator.repository.CuratorApplicationRepository;
+import com.digniche.muntum.global.auditor.UserDisplayNames;
 import com.digniche.muntum.global.config.AuditorAwareImpl;
 import com.digniche.muntum.global.exception.BusinessException;
 import com.digniche.muntum.global.exception.ErrorCode;
 import com.digniche.muntum.global.redis.RefreshTokenService;
 import com.digniche.muntum.keyword.repository.KeywordRepository;
+import com.digniche.muntum.keyword.repository.ProgramKeywordRepository;
 import com.digniche.muntum.keyword.repository.UserKeywordRepository;
+import com.digniche.muntum.program.repository.ProgramImageRepository;
 import com.digniche.muntum.program.repository.ProgramRepository;
 import com.digniche.muntum.scrap.repository.ScrapRepository;
+import com.digniche.muntum.search.service.RecentSearchService;
 import com.digniche.muntum.suggestion.repository.SpotSuggestionRepository;
 import com.digniche.muntum.user.dto.request.NicknameUpdateRequest;
 import com.digniche.muntum.user.dto.request.PasswordChangeRequest;
@@ -20,7 +29,7 @@ import com.digniche.muntum.user.dto.request.TermsConsentListRequest;
 import com.digniche.muntum.user.dto.request.TermsConsentRequest;
 import com.digniche.muntum.user.dto.response.UserConsentStatusResponse;
 import com.digniche.muntum.user.entity.User;
-import com.digniche.muntum.user.entity.UserStatus;
+import com.digniche.muntum.user.entity.UserRole;
 import com.digniche.muntum.user.entity.UserTermsAgreement;
 import com.digniche.muntum.user.repository.TermsRepository;
 import com.digniche.muntum.user.repository.UserRepository;
@@ -53,7 +62,6 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import com.digniche.muntum.programreaction.repository.ProgramReactionRepository;
 import java.time.LocalDateTime;
 import java.util.UUID;
 import com.digniche.muntum.user.entity.Terms;
@@ -73,19 +81,25 @@ public class UserService {
     private final UserRepository userRepository;
     private final SpotSuggestionRepository spotSuggestionRepository;
     private final ScrapRepository scrapRepository;
-    private final ProgramReactionRepository programReactionRepository;
     private final UserKeywordRepository userKeywordRepository;
     private final KeywordRepository keywordRepository;
     private final ProgramRepository programRepository;
+    private final ProgramImageRepository programImageRepository;
+    private final ProgramKeywordRepository programKeywordRepository;
     private final UserTermsAgreementRepository userTermsAgreementRepository;
     private final AnnouncementRepository announcementRepository;
     private final CuratorApplicationRepository curatorApplicationRepository;
     private final TermsRepository termsRepository;
     private final SocialAccountRepository socialAccountRepository;
     private final RefreshTokenService refreshTokenService;
+    private final RecentSearchService recentSearchService;
     private final AccessTokenService accessTokenService;
     private final AuthService authService;
     private final UserProfileImageService userProfileImageService;
+    private final CurationLikeService curationLikeService;
+    private final CurationService curationService;
+    private final CurationRepository curationRepository;
+    private final CurationImageRepository curationImageRepository;
     private final PasswordEncoder passwordEncoder;
     private final AppleTokenVerifier appleTokenVerifier;
     private final AppleTokenClient appleTokenClient;
@@ -94,9 +108,6 @@ public class UserService {
     private final SocialTokenCipher socialTokenCipher;
     private final PlatformTransactionManager transactionManager;
 
-    public static final String MASKING_LETTER_PREFIX = "_del_";
-    private static final int DATA_RETENTION_DISPOSAL_YEAR = 5;
-    private static final String WITHDRAWAL_NICKNAME_PREFIX = "탈퇴회원";
     private static final UUID SYSTEM_UUID = AuditorAwareImpl.SYSTEM_UUID;
 
     /**
@@ -108,6 +119,7 @@ public class UserService {
         return toProfileResponses(List.of(user)).get(0);
     }
 
+
     /**
      * 전체 사용자 목록 조회  - 검색(닉네임/이메일)
      */
@@ -116,25 +128,33 @@ public class UserService {
         Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt"));
 
         Page<User> users = (search == null || search.isBlank())
-                ? userRepository.findAllByStatusNot(UserStatus.DELETED, pageable)
-                : userRepository.searchByNicknameOrEmail(search.trim(), UserStatus.DELETED, pageable);
+                ? userRepository.findAll(pageable)
+                : userRepository.searchByNicknameOrEmail(search.trim(), pageable);
 
         List<UserProfileDetailResponse> content = toProfileResponses(users.getContent());
         return PageResponse.from(new PageImpl<>(content, pageable, users.getTotalElements()));
     }
+
 
     /**
      * 닉네임 설정(생성, 수정)
      */
     @Transactional
     public void setNickname(UUID userId, NicknameUpdateRequest request) {
+        User user = userRepository.findById(userId).orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
+
+        // 화면 문구와 같은 닉네임은 차단. 서비스 이름은 관리자의 경우 허용
+        if (UserDisplayNames.isReservedNicknameFor(request.nickname(), user.getRole())) {
+            throw new BusinessException(ErrorCode.RESERVED_NICKNAME);
+        }
+
         if (userRepository.existsByNicknameAndIdNot(request.nickname(), userId)) {
             throw new BusinessException(ErrorCode.NICKNAME_ALREADY_EXISTS);
         }
 
-        User user = userRepository.findById(userId).orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
         user.updateNickname(request.nickname());
     }
+
 
     /**
      * 마이페이지에서 선택 약관 동의 상태 변경
@@ -239,54 +259,29 @@ public class UserService {
     }
 
     /**
-     * 회원 탈퇴 N년 후 정보 완전 파기
-     * @Scheduled(cron = "0 0 3 * * *")
-     */
-    @Transactional
-    public void deleteExpiredWithdrawalUsers() {
-        LocalDateTime ago = LocalDateTime.now().minusYears(DATA_RETENTION_DISPOSAL_YEAR);
-
-        // TODO: 사용자 데이터 완전 삭제
-
-        // 탈퇴 후 DATA_RETENTION_DISPOSAL_YEAR 기간이 지났고, 여전히 DELETED 상태인 유저들만 완전 삭제
-        userRepository.deleteByStatusAndDeletedAtBefore(UserStatus.DELETED, ago);
-    }
-
-    /**
      * 회원 탈퇴
      */
     public void withdraw(UUID userId, WithdrawRequest request, String accessToken) {
+        // 탈퇴 가능한 = 존재하는 사용자/소셜 계정인지 확인
         User user = userRepository.findById(userId).orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
 
+        // 일반 회원 가입 / 소셜 연동 가입 인증
         SocialAccount socialAccount = socialAccountRepository.findByUserId(userId).orElse(null);
-
         if (socialAccount == null) { verifyPasswordWithdrawal(user, request); }
         else {
             verifySocialWithdrawal(socialAccount, request);
-            log.info(
-                    "[SOCIAL_WITHDRAW_REAUTH_AND_REVOKE_COMPLETED] provider={}, userId={}",
-                    socialAccount.getProvider(),
-                    userId
-            );
+            log.info("[SOCIAL_WITHDRAW_REAUTH_AND_REVOKE_COMPLETED] provider={}, userId={}", socialAccount.getProvider(), userId);
         }
 
         // 외부 인증 및 연결 해제 완료 후 DB 탈퇴 처리
         TransactionTemplate transactionTemplate = new TransactionTemplate(transactionManager);
-
         try {
-            transactionTemplate.executeWithoutResult(
-                    status -> completeWithdrawal(user)
-            );
+            transactionTemplate.executeWithoutResult(status -> completeWithdrawal(user));
         } catch (RuntimeException exception) {
-            log.error(
-                    "[WITHDRAW_TRANSACTION_ERROR] userId={}, provider={}, exceptionType={}",
-                    userId,
-                    socialAccount == null
-                            ? "EMAIL"
-                            : socialAccount.getProvider(),
+            log.error("[WITHDRAW_TRANSACTION_ERROR] userId={}, provider={}, exceptionType={}", userId,
+                    socialAccount == null ? "EMAIL" : socialAccount.getProvider(),
                     exception.getClass().getSimpleName()
             );
-
             throw exception;
         }
         log.info("[WITHDRAW_DB_DELETE_COMPLETED] userId={}",userId);
@@ -295,10 +290,14 @@ public class UserService {
         try {
             refreshTokenService.delete(userId);
         } catch (RuntimeException exception) {
-            log.error(
-                    "[WITHDRAW_REFRESH_TOKEN_DELETE_FAILED] userId={}",
-                    userId
-            );
+            log.error("[WITHDRAW_REFRESH_TOKEN_DELETE_FAILED] userId={}", userId);
+        }
+
+        // 최근 검색어 삭제 (실패해도 TTL 30일 뒤 자동 만료)
+        try {
+            recentSearchService.deleteAll(userId);
+        } catch (RuntimeException exception) {
+            log.error("[WITHDRAW_RECENT_SEARCH_DELETE_FAILED] userId={}", userId);
         }
 
         try {
@@ -344,6 +343,7 @@ public class UserService {
         return rows.stream()
                 .collect(Collectors.toMap(row -> (UUID) row[0], row -> (Long) row[1]));
     }
+
 
     /**
      * 일반 가입 회원 검증
@@ -469,90 +469,125 @@ public class UserService {
      */
     private void completeWithdrawal(User user) {
         UUID userId = user.getId();
-//        User user = userRepository.findById(userId).orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
         String role = user.getRole().name();
         UUID withdrawnUuid = AuditorAwareImpl.toWithdrawnUserUuid(role, userId);
+        // User 행 배타 잠금. 잠금 조회 후 일반 조회 시 스냅샷 생성. Lock 순서 : User -> Curation -> Curation Like
+        userRepository.findByIdForUpdate(userId).orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
+
+        // 관리자가 수정한 다른 회원 행의 수정자를 탈퇴자 UUID 처리
+            // ❗위치 고정 필수❗회원->큐레이션 순서로 잠그는 다른 탈퇴 처리 로직과 맞추기 위해, 회원 행 잠금 바로 다음, idx_users_updated_by로 해당 회원 행만 잠그고, 다른 테이블 잠그는 단계 앞에 둔다
+        if (user.getRole() == UserRole.MANAGER) {
+            userRepository.replaceUpdatedByWith(userId, withdrawnUuid);
+        }
+
+        // 큐레이션 좋아요 삭제 및 좋아요 수 감소
+        curationLikeService.clearLikeActivity(userId);
+
+        // 한 번도 승인되지 않은 큐레이션과 이미지 삭제 (이미지 파일은 커밋 후)
+        curationService.deleteNeverApprovedCurations(userId);
+
+        // 검토가 확정되지 않은(대기) 큐레이터 지원서 삭제 (승인·반려로 확정된 지원서만 남김)
+        curatorApplicationRepository.deleteByApplicantIdAndStatus(userId, CuratorApplicationStatus.PENDING);
 
         switch (role) {
             case "MANAGER" -> {
-                // 제보의 생성/수정/검토자/제보자/삭제자 시스템 UUID 처리
+                // (다른 회원 행의 수정자 치환은 잠금 순서 때문에 위에서 이미 했다)
+
+                // 제보의 생성/수정/검토자/제보자/삭제자는 탈퇴자 UUID 처리
                 spotSuggestionRepository.replaceCreatedByWith(userId, withdrawnUuid);
                 spotSuggestionRepository.replaceUpdatedByWith(userId, withdrawnUuid);
-                spotSuggestionRepository.clearReviewedBy(userId);
-                spotSuggestionRepository.clearInformer(userId);
+                spotSuggestionRepository.replaceReviewedByWith(userId, withdrawnUuid);
+                spotSuggestionRepository.replaceInformerWith(userId, withdrawnUuid);
                 spotSuggestionRepository.replaceDeletedByWith(userId, withdrawnUuid);
 
-                // 키워드의 생성/수정/삭제자 시스템 UUID 처리
+                // 키워드의 생성/수정/삭제자 탈퇴자 UUID 처리
                 keywordRepository.replaceCreatedByWith(userId, withdrawnUuid);
                 keywordRepository.replaceUpdatedByWith(userId, withdrawnUuid);
                 keywordRepository.replaceDeletedByWith(userId, withdrawnUuid);
 
-                // 프로그램의 생성자/수정자/삭제자 시스템 UUID 처리
+                // 프로그램의 생성자/수정자/삭제자 탈퇴자 UUID 처리
                 programRepository.replaceCreatedByWith(userId, withdrawnUuid);
                 programRepository.replaceUpdatedByWith(userId, withdrawnUuid);
                 programRepository.replaceDeletedByWith(userId, withdrawnUuid);
 
-                // 공지의 생성자/수정자/삭제자
+                // 프로그램 이미지의 생성자/수정자/삭제자 탈퇴자 UUID 처리
+                programImageRepository.replaceCreatedByWith(userId, withdrawnUuid);
+                programImageRepository.replaceUpdatedByWith(userId, withdrawnUuid);
+                programImageRepository.replaceDeletedByWith(userId, withdrawnUuid);
+
+                // 프로그램 키워드의 생성자/수정자/삭제자 탈퇴자 UUID 처리
+                programKeywordRepository.replaceCreatedByWith(userId, withdrawnUuid);
+                programKeywordRepository.replaceUpdatedByWith(userId, withdrawnUuid);
+                programKeywordRepository.replaceDeletedByWith(userId, withdrawnUuid);
+
+                // 공지의 생성자/수정자/삭제자 탈퇴자 UUID 처리
                 announcementRepository.replaceCreatedByWith(userId, withdrawnUuid);
                 announcementRepository.replaceUpdatedByWith(userId, withdrawnUuid);
                 announcementRepository.replaceDeletedByWith(userId, withdrawnUuid);
 
-                // 약관의 생성자/수정자/삭제자
+                // 약관의 생성자/수정자/삭제자 탈퇴자 UUID 처리
                 termsRepository.replaceCreatedByWith(userId, withdrawnUuid);
                 termsRepository.replaceUpdatedByWith(userId, withdrawnUuid);
                 termsRepository.replaceDeletedByWith(userId, withdrawnUuid);
 
-                // 큐레이터 지원서의 검토자/수정자
-                curatorApplicationRepository.replaceReviewedByWith(userId, withdrawnUuid);
+                // 큐레이터 지원서의 수정자/검토자 탈퇴자 UUID 처리
                 curatorApplicationRepository.replaceUpdatedByWith(userId, withdrawnUuid);
+                curatorApplicationRepository.replaceReviewedByWith(userId, withdrawnUuid);
+
+                // 큐레이션의 작성자/생성자/수정자/검토자/삭제자 탈퇴자 UUID 처리
+                curationRepository.replaceCuratorIdWith(userId, withdrawnUuid);
+                curationRepository.replaceCreatedByWith(userId, withdrawnUuid);
+                curationRepository.replaceUpdatedByWith(userId, withdrawnUuid);
+                curationRepository.replaceReviewedByWith(userId, withdrawnUuid);
+                curationRepository.replaceDeletedByWith(userId, withdrawnUuid);
+
+                // 큐레이션 이미지의 생성자/수정자 탈퇴자 UUID 처리
+                curationImageRepository.replaceCreatedByWith(userId, withdrawnUuid);
+                curationImageRepository.replaceUpdatedByWith(userId, withdrawnUuid);
 
             }
             case "CURATOR" -> {
-                // 제보의 생성자/수정자/제보자 시스템 UUID 처리
+                // 제보의 생성자/수정자/제보자는 탈퇴자 UUID 처리
                 spotSuggestionRepository.replaceCreatedByWith(userId, withdrawnUuid);
                 spotSuggestionRepository.replaceUpdatedByWith(userId, withdrawnUuid);
-                spotSuggestionRepository.clearInformer(userId);
+                spotSuggestionRepository.replaceInformerWith(userId, withdrawnUuid);
 
-                // 프로그램의 생성자/수정자 Null 처리 및 시스템 UUID 처리
-                programRepository.replaceCreatedByWith(userId, withdrawnUuid);
-                programRepository.replaceUpdatedByWith(userId, withdrawnUuid);
+                // 큐레이션의 작성자/생성자/수정자/삭제자 탈퇴자 UUID 처리
+                curationRepository.replaceCuratorIdWith(userId, withdrawnUuid);
+                curationRepository.replaceCreatedByWith(userId, withdrawnUuid);
+                curationRepository.replaceUpdatedByWith(userId, withdrawnUuid);
+                curationRepository.replaceDeletedByWith(userId, withdrawnUuid);
+
+                // 큐레이션 이미지의 생성자/수정자 탈퇴자 UUID 처리
+                curationImageRepository.replaceCreatedByWith(userId, withdrawnUuid);
+                curationImageRepository.replaceUpdatedByWith(userId, withdrawnUuid);
+
+                // 큐레이터 지원서의 지원자/생성자/수정자 탈퇴자 UUID 처리
+                curatorApplicationRepository.replaceApplicantIdWith(userId, withdrawnUuid);
+                curatorApplicationRepository.replaceCreatedByWith(userId, withdrawnUuid);
+                curatorApplicationRepository.replaceUpdatedByWith(userId, withdrawnUuid);
 
             }
             case "AUDIENCE" -> {
-                // 제보의 생성자/수정자/제보자 Null 처리 및 시스템 UUID 처리
+                // 제보의 생성자/수정자/제보자는 탈퇴자 UUID 처리
                 spotSuggestionRepository.replaceCreatedByWith(userId, withdrawnUuid);
                 spotSuggestionRepository.replaceUpdatedByWith(userId, withdrawnUuid);
-                spotSuggestionRepository.clearInformer(userId);
+                spotSuggestionRepository.replaceInformerWith(userId, withdrawnUuid);
+
+                // 큐레이터 지원서의 지원자/생성자/수정자 탈퇴자 UUID 처리
+                curatorApplicationRepository.replaceApplicantIdWith(userId, withdrawnUuid);
+                curatorApplicationRepository.replaceCreatedByWith(userId, withdrawnUuid);
+                curatorApplicationRepository.replaceUpdatedByWith(userId, withdrawnUuid);
             }
         }
 
         // 사용자 관련 데이터 삭제
         userTermsAgreementRepository.deleteAllByUserId(userId);
-        scrapRepository.deleteAllByUserId(userId);
-        programReactionRepository.deleteAllByUserId(userId);
-        userKeywordRepository.deleteAllByUserId(userId);
-        curatorApplicationRepository.deleteAllByUserId(userId);
 
         // social_accounts가 users를 외래키로 참조하므로 users보다 먼저 삭제
         socialAccountRepository.deleteAllByUserId(userId);
 
-        /*
-         탈퇴 후 재가입을 위한 이메일 마스킹 처리(비식별화). DB의 Email 컬럼 Unique 제약 유지.
-                String maskingLetter = MASKING_LETTER_PREFIX + user.getId();
-                user.maskDeletedUserInfo(maskingLetter, WITHDRAWAL_NICKNAME_PREFIX);
-                user.softDelete(userId);
-
-                String maskingLetter = MASKING_LETTER_PREFIX + user.getId();
-                user.maskDeletedUserInfo(maskingLetter, WITHDRAWAL_NICKNAME_PREFIX);
-                user.softDelete(userId);
-         현재 Access Token 블랙리스트 등록
-         */
-
-        /* 회원 탈퇴 N년 후 정보 완전 파기
-            @Scheduled(cron = "0 0 3 * * *")
-        */
-
-        // 사용자 객체 삭제
+        // 사용자 객체 삭제 : [ CASCADE DELETE ] 스크랩(scraps), 관심 키워드(user_keywords), 프로그램 반응(program_reactions)
         userRepository.delete(user);
 
         // 프로필 이미지 스토리지에서 삭제
@@ -564,17 +599,11 @@ public class UserService {
         });
     }
 
+
     @Transactional(readOnly = true)
     public UserConsentStatusResponse getTermsConsent(UUID userId) {
-        UserTermsAgreement agreement =
-                userTermsAgreementRepository
-                        .findTopByUserIdOrderByCreatedAtDesc(userId)
-                        .orElseThrow(() ->
-                                new BusinessException(
-                                        ErrorCode.TERMS_NOT_FOUND
-                                )
-                        );
-
+        UserTermsAgreement agreement = userTermsAgreementRepository.findTopByUserIdOrderByCreatedAtDesc(userId)
+                                                                    .orElseThrow(() -> new BusinessException(ErrorCode.TERMS_NOT_FOUND));
         return UserConsentStatusResponse.from(agreement);
     }
 }
