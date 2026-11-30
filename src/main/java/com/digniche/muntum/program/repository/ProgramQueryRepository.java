@@ -1,11 +1,14 @@
 package com.digniche.muntum.program.repository;
 
 import com.digniche.muntum.program.entity.Program;
+import com.digniche.muntum.program.entity.ProgramStatus;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
+import org.springframework.data.repository.query.Param;
 
+import java.util.Collection;
 import java.util.UUID;
 
 /**
@@ -72,4 +75,31 @@ public interface ProgramQueryRepository extends Repository<Program, UUID> {
             nativeQuery = true
     )
     Page<Program> findProgramsOrderByMostSelectedTasteKeyword(Pageable pageable);
+
+
+    /**
+     * 스크랩 많은 프로그램 순 조회
+     * - 스크랩이 1개 이상 있는 프로그램만 조회됨
+     * - 상태가 endedStatus인 프로그램은 맨 뒤, 각 그룹 안은 스크랩 많은 순 -> 최신 등록순
+     */
+    @Query(
+            value = """
+                    SELECT p
+                    FROM Scrap s
+                    JOIN s.program p
+                    WHERE p.status IN :statuses
+                    AND p.deletedAt IS NULL
+                    GROUP BY p
+                    ORDER BY CASE WHEN p.status = :endedStatus THEN 1 ELSE 0 END ASC,
+                             COUNT(s) DESC, p.createdAt DESC, p.id DESC
+                    """,
+            countQuery = """
+                    SELECT COUNT(DISTINCT p)
+                    FROM Scrap s
+                    JOIN s.program p
+                    WHERE p.status IN :statuses
+                    AND p.deletedAt IS NULL
+                    """
+    )
+    Page<Program> findProgramsOrderByScrapCount(@Param("statuses") Collection<ProgramStatus> statuses, @Param("endedStatus") ProgramStatus endedStatus, Pageable pageable);
 }

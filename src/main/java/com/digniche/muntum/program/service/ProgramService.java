@@ -235,18 +235,6 @@ public class ProgramService {
         return PageResponse.from(toCardResponsePage(programPage));
     }
 
-    // 프로그램 목록 정렬 조회 : 스크랩 많은 순
-    @Transactional(readOnly = true)
-    public PageResponse<ProgramCardResponse> getProgramsByMostScrapped(Pageable pageable) {
-        Page<Program> programPage = programRepository.findProgramsOrderByScrapCount(
-                ACTIVE_ONLY,
-                pageable
-        );
-
-        return PageResponse.from(toCardResponsePage(programPage));
-    }
-
-
     private Sort createSort(ProgramSortType sort, Sort.Direction order) {
         Sort primarySort = Sort.by(order, sort.getProperty());
         // 1차 정렬이 createdAt이면 보조 키로 createdAt을 또 넣으면 중복이라, id만 붙인다.
