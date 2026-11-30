@@ -36,9 +36,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * 스크랩 많은 순 프로그램 목록 (GET /api/v1/programs/hot)
- * - 운영 중·종료 프로그램 중 스크랩이 1개 이상 있는 것을 보여 준다
- * - 종료(status=ENDED) 프로그램은 맨 뒤. 종료일(endDate)은 보지 않는다
- * - 각 그룹 안은 스크랩이 많은 순 → 최신 등록순
+ * - 운영 중(ACTIVE) 프로그램 중 스크랩이 1개 이상 있는 것을, 스크랩이 많은 순 → 최신 등록순으로
+ * - 종료(status=ENDED) 프로그램은 스크랩이 많아도 나오지 않는다. 종료일(endDate)은 보지 않는다
  * - 실제 MySQL 컨테이너에 Flyway 마이그레이션을 적용한 뒤 저장소 쿼리를 실행
  */
 @DataJpaTest(properties = "spring.jpa.hibernate.ddl-auto=validate")
@@ -67,7 +66,7 @@ class ProgramQueryRepositoryMostScrappedTest {
     }
 
     // 서비스가 넘기는 값과 같게
-    private static final List<ProgramStatus> STATUSES = ProgramStatus.PUBLIC_VIEWABLE;
+    private static final List<ProgramStatus> STATUSES = List.of(ProgramStatus.ACTIVE);
     private static final LocalDate TODAY = LocalDate.now();
     private static final LocalDateTime BASE = LocalDateTime.of(2026, 11, 1, 12, 0);
 
@@ -92,12 +91,13 @@ class ProgramQueryRepositoryMostScrappedTest {
         program("스크랩 3개", 1, 3);
         program("스크랩 2개 오래됨", 2, 2);
         program("스크랩 2개 최신", 3, 2);
-        // 종료일은 지났지만 아직 ACTIVE (새벽 배치 전) → 앞 그룹
+        // 종료일은 지났지만 아직 ACTIVE (새벽 배치 전) → 나온다
         program("종료일 지난 운영 중", 4, 1)
                 .updateOperatingPeriod(List.of(TODAY.minusDays(10), TODAY.minusDays(1)));
 
+        // 아래 종료 프로그램들은 목록에서 빠져야 한다
         program("종료 스크랩 3개", 5, 3).updateStatus(ProgramStatus.ENDED);
-        // 종료일이 남았지만 관리자가 ENDED로 바꾼 것 → 뒤 그룹
+        // 종료일이 남았지만 관리자가 ENDED로 바꾼 것
         Program earlyEnded = program("조기 종료 스크랩 1개", 6, 1);
         earlyEnded.updateOperatingPeriod(List.of(TODAY.minusDays(10), TODAY.plusDays(10)));
         earlyEnded.updateStatus(ProgramStatus.ENDED);
@@ -114,30 +114,26 @@ class ProgramQueryRepositoryMostScrappedTest {
     }
 
     @Test
-    void 종료_프로그램은_스크랩이_많아도_맨_뒤이고_그룹_안은_스크랩_많은_순_그다음_최신순이다() {
+    void 운영_중만_스크랩_많은_순_그다음_최신순이고_종료_숨김_삭제_스크랩없음은_빠진다() {
         Page<Program> page = hot(0, 20);
 
         assertThat(titles(page)).containsExactly(
-                "스크랩 3개", "스크랩 2개 최신", "스크랩 2개 오래됨", "종료일 지난 운영 중",
-                "종료 스크랩 3개", "종료 스크랩 1개 최신", "조기 종료 스크랩 1개");
-        assertThat(page.getTotalElements()).isEqualTo(7);
+                "스크랩 3개", "스크랩 2개 최신", "스크랩 2개 오래됨", "종료일 지난 운영 중");
+        assertThat(page.getTotalElements()).isEqualTo(4);
     }
 
     @Test
-    void 페이지를_나눠도_종료_그룹이_뒤에_이어지고_전체_개수는_같다() {
+    void 페이지를_나눠도_순서가_이어지고_전체_개수는_같다() {
         Page<Program> first = hot(0, 3);
         Page<Program> second = hot(1, 3);
-        Page<Program> third = hot(2, 3);
 
         assertThat(titles(first)).containsExactly("스크랩 3개", "스크랩 2개 최신", "스크랩 2개 오래됨");
-        assertThat(titles(second)).containsExactly("종료일 지난 운영 중", "종료 스크랩 3개", "종료 스크랩 1개 최신");
-        assertThat(titles(third)).containsExactly("조기 종료 스크랩 1개");
-        assertThat(first.getTotalElements()).isEqualTo(7);
+        assertThat(titles(second)).containsExactly("종료일 지난 운영 중");
+        assertThat(first.getTotalElements()).isEqualTo(4);
     }
 
     private Page<Program> hot(int page, int size) {
-        return programQueryRepository.findProgramsOrderByScrapCount(
-                STATUSES, ProgramStatus.ENDED, PageRequest.of(page, size));
+        return programQueryRepository.findProgramsOrderByScrapCount(STATUSES, PageRequest.of(page, size));
     }
 
     private List<String> titles(Page<Program> page) {

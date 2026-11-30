@@ -3,7 +3,6 @@ package com.digniche.muntum.program.service;
 import com.digniche.muntum.global.PageResponse;
 import com.digniche.muntum.program.dto.response.ProgramCardResponse;
 import com.digniche.muntum.program.entity.Program;
-import com.digniche.muntum.program.entity.ProgramStatus;
 import com.digniche.muntum.program.repository.ProgramQueryRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -38,15 +37,14 @@ public class ProgramQueryService {
 
     /**
      * 스크랩 많은 순 프로그램 목록 조회
-     * - 운영 중(ACTIVE) 및 종료(ENDED) 프로그램을 보여 주고, 종료 프로그램은 맨 뒤로 보낸다
+     * - 운영 중(ACTIVE) 프로그램만 보여 준다
      */
     public PageResponse<ProgramCardResponse> getProgramsByMostScrapped(Pageable pageable) {
         // 정렬(순서)은 쿼리에서 정해지므로 요청의 Pageable sort는 무시한다
         Pageable unsorted = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize());
 
         Page<Program> programPage = programQueryRepository.findProgramsOrderByScrapCount(
-                ProgramStatus.PUBLIC_VIEWABLE,
-                ProgramStatus.ENDED,
+                ProgramService.ACTIVE_ONLY,
                 unsorted
         );
         return PageResponse.from(programService.toCardResponsePage(programPage));

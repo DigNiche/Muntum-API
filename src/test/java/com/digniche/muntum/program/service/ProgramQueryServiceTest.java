@@ -15,6 +15,8 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 
+import java.util.List;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
@@ -45,29 +47,29 @@ class ProgramQueryServiceTest {
     }
 
     @Test
-    void 스크랩_많은_순은_운영_중과_종료를_조회하고_종료를_뒤로_보낼_상태로_넘긴다() {
+    void 스크랩_많은_순은_운영_중_프로그램만_조회하도록_ACTIVE만_넘긴다() {
         Page<Program> empty = Page.empty();
         Page<ProgramCardResponse> emptyCards = Page.empty();
-        when(programQueryRepository.findProgramsOrderByScrapCount(any(), any(), any())).thenReturn(empty);
+        when(programQueryRepository.findProgramsOrderByScrapCount(any(), any())).thenReturn(empty);
         when(programService.toCardResponsePage(empty)).thenReturn(emptyCards);
 
         programQueryService.getProgramsByMostScrapped(PageRequest.of(2, 5));
 
         verify(programQueryRepository).findProgramsOrderByScrapCount(
-                ProgramStatus.PUBLIC_VIEWABLE, ProgramStatus.ENDED, PageRequest.of(2, 5));
+                List.of(ProgramStatus.ACTIVE), PageRequest.of(2, 5));
     }
 
     @Test
     void 스크랩_많은_순은_요청의_정렬을_무시하고_페이지_번호와_크기만_넘긴다() {
         Page<Program> empty = Page.empty();
         Page<ProgramCardResponse> emptyCards = Page.empty();
-        when(programQueryRepository.findProgramsOrderByScrapCount(any(), any(), any())).thenReturn(empty);
+        when(programQueryRepository.findProgramsOrderByScrapCount(any(), any())).thenReturn(empty);
         when(programService.toCardResponsePage(empty)).thenReturn(emptyCards);
 
         programQueryService.getProgramsByMostScrapped(PageRequest.of(2, 5, Sort.by("title")));
 
         ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
-        verify(programQueryRepository).findProgramsOrderByScrapCount(any(), any(), captor.capture());
+        verify(programQueryRepository).findProgramsOrderByScrapCount(any(), captor.capture());
         assertThat(captor.getValue().getPageNumber()).isEqualTo(2);
         assertThat(captor.getValue().getPageSize()).isEqualTo(5);
         assertThat(captor.getValue().getSort().isUnsorted()).isTrue();

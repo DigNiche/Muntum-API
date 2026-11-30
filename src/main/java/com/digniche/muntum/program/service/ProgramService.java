@@ -67,7 +67,8 @@ public class ProgramService {
 
     private static final List<ProgramStatus> MANAGER_VIEWABLE = List.of(ProgramStatus.ACTIVE, ProgramStatus.HIDDEN, ProgramStatus.ENDED);
     private static final int MAP_MAX_RESULTS = 200;
-    private static final List<ProgramStatus> ACTIVE_ONLY = List.of(ProgramStatus.ACTIVE); // 현재 운영중
+    // ProgramQueryService(같은 패키지)도 쓰도록 package-private으로 둔다
+    static final List<ProgramStatus> ACTIVE_ONLY = List.of(ProgramStatus.ACTIVE); // 현재 운영중
     private static final List<ProgramStatus> PUBLIC_VIEWABLE = List.of(ProgramStatus.ACTIVE, ProgramStatus.ENDED); // 운영중+운영종료
 
     // 일반 프로그램 등록 api

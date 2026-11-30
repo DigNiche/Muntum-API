@@ -80,7 +80,7 @@ public interface ProgramQueryRepository extends Repository<Program, UUID> {
     /**
      * 스크랩 많은 프로그램 순 조회
      * - 스크랩이 1개 이상 있는 프로그램만 조회됨
-     * - 상태가 endedStatus인 프로그램은 맨 뒤, 각 그룹 안은 스크랩 많은 순 -> 최신 등록순
+     * - 정렬: 스크랩 많은 순 -> 최신 등록순
      */
     @Query(
             value = """
@@ -90,8 +90,7 @@ public interface ProgramQueryRepository extends Repository<Program, UUID> {
                     WHERE p.status IN :statuses
                     AND p.deletedAt IS NULL
                     GROUP BY p
-                    ORDER BY CASE WHEN p.status = :endedStatus THEN 1 ELSE 0 END ASC,
-                             COUNT(s) DESC, p.createdAt DESC, p.id DESC
+                    ORDER BY COUNT(s) DESC, p.createdAt DESC, p.id DESC
                     """,
             countQuery = """
                     SELECT COUNT(DISTINCT p)
@@ -101,5 +100,5 @@ public interface ProgramQueryRepository extends Repository<Program, UUID> {
                     AND p.deletedAt IS NULL
                     """
     )
-    Page<Program> findProgramsOrderByScrapCount(@Param("statuses") Collection<ProgramStatus> statuses, @Param("endedStatus") ProgramStatus endedStatus, Pageable pageable);
+    Page<Program> findProgramsOrderByScrapCount(@Param("statuses") Collection<ProgramStatus> statuses, Pageable pageable);
 }
