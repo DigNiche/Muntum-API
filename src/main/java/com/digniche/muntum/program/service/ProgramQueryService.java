@@ -10,9 +10,11 @@ import com.digniche.muntum.program.repository.ProgramQueryRepository;
 import com.digniche.muntum.program.service.mostselectedtaste.MostSelectedTastePicker;
 import com.digniche.muntum.program.service.mostselectedtaste.MostSelectedTastePicker.Pick;
 import com.digniche.muntum.program.service.mostselectedtaste.MostSelectedTasteReader;
+import com.digniche.muntum.program.service.mostselectedtaste.MostSelectedTasteRefreshResult;
 import com.digniche.muntum.program.service.mostselectedtaste.MostSelectedTasteSnapshot;
 import com.digniche.muntum.program.service.mostselectedtaste.MostSelectedTasteSnapshot.RankedKeyword;
 import com.digniche.muntum.program.service.mostselectedtaste.MostSelectedTasteSnapshotProvider;
+import com.digniche.muntum.program.service.mostselectedtaste.MostSelectedTasteSnapshotStore;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -49,6 +51,7 @@ public class ProgramQueryService {
     private final MostSelectedTasteReader tasteReader;
     private final MostSelectedTastePicker tastePicker;
     private final ProgramImageService programImageService;
+    private final MostSelectedTasteSnapshotStore snapshotStore;
 
 
     /**
@@ -94,6 +97,21 @@ public class ProgramQueryService {
                         TasteKeywordProgramCardResponse.from(alive.get(pick.programId()), thumbnails.get(pick.programId())),
                         new FeaturedKeywordResponse(pick.keywordId(), pick.keywordName())))
                 .toList();
+    }
+
+    /**
+     * 취향 키워드 순위와 키워드와 연결된 프로그램 후보 목록을 새로 계산해 서버 메모리와 Redis를 바꾼다
+     * - 저장보다 메모리 교체가 먼저. Redis 저장이 실패해도 이 서버는 새 값을 쓴다
+     * - 실패는 잡지 않는다. 호출하는 스케줄러가 로그를 남긴다
+     */
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public MostSelectedTasteRefreshResult refreshMostSelectedTasteSnapshot() {
+        MostSelectedTasteSnapshot snapshot = tasteReader.calculateSnapshot();
+        snapshotProvider.replaceMemory(snapshot);
+        int bytes = snapshotStore.save(snapshot);
+
+        int candidateCount = snapshot.keywords().stream().mapToInt(keyword -> keyword.programIds().size()).sum();
+        return new MostSelectedTasteRefreshResult(snapshot.keywords().size(), candidateCount, bytes);
     }
 
     /**

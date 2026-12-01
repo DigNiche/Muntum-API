@@ -10,7 +10,9 @@ import com.digniche.muntum.program.service.mostselectedtaste.MostSelectedTastePi
 import com.digniche.muntum.program.service.mostselectedtaste.MostSelectedTasteReader;
 import com.digniche.muntum.program.service.mostselectedtaste.MostSelectedTasteSnapshot;
 import com.digniche.muntum.program.service.mostselectedtaste.MostSelectedTasteSnapshot.RankedKeyword;
+import com.digniche.muntum.program.service.mostselectedtaste.MostSelectedTasteRefreshResult;
 import com.digniche.muntum.program.service.mostselectedtaste.MostSelectedTasteSnapshotProvider;
+import com.digniche.muntum.program.service.mostselectedtaste.MostSelectedTasteSnapshotStore;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -18,6 +20,7 @@ import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.redis.RedisConnectionFailureException;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -53,6 +56,7 @@ class ProgramQueryServiceMostSelectedTasteCardsTest {
     @Mock private MostSelectedTasteReader tasteReader;
     @Mock private MostSelectedTastePicker tastePicker;
     @Mock private ProgramImageService programImageService;
+    @Mock private MostSelectedTasteSnapshotStore snapshotStore;
 
     @InjectMocks private ProgramQueryService programQueryService;
 
@@ -184,6 +188,55 @@ class ProgramQueryServiceMostSelectedTasteCardsTest {
         assertThat(programQueryService.getMostSelectedTasteCards(5)).isEmpty();
         verify(tasteReader, times(1)).findAlivePrograms(any());
         verify(programImageService, never()).getThumbnailMap(any());
+    }
+
+    // ---- 정기 갱신 ----
+
+    @Test
+    void 갱신은_계산_메모리_교체_저장_순서이고_개수와_크기를_돌려준다() {
+        MostSelectedTasteSnapshot snapshot = new MostSelectedTasteSnapshot(Instant.now(), ranked);
+        when(tasteReader.calculateSnapshot()).thenReturn(snapshot);
+        when(snapshotStore.save(snapshot)).thenReturn(123);
+
+        MostSelectedTasteRefreshResult result = programQueryService.refreshMostSelectedTasteSnapshot();
+
+        assertThat(result).isEqualTo(new MostSelectedTasteRefreshResult(2, 3, 123));
+        InOrder order = inOrder(tasteReader, snapshotProvider, snapshotStore);
+        order.verify(tasteReader).calculateSnapshot();
+        order.verify(snapshotProvider).replaceMemory(snapshot);
+        order.verify(snapshotStore).save(snapshot);
+        verify(snapshotProvider, never()).get();
+    }
+
+    @Test
+    void 저장에_실패해도_메모리는_이미_새_값이고_예외를_던진다() {
+        MostSelectedTasteSnapshot snapshot = new MostSelectedTasteSnapshot(Instant.now(), ranked);
+        RedisConnectionFailureException failure = new RedisConnectionFailureException("down");
+        when(tasteReader.calculateSnapshot()).thenReturn(snapshot);
+        when(snapshotStore.save(snapshot)).thenThrow(failure);
+
+        assertThatThrownBy(() -> programQueryService.refreshMostSelectedTasteSnapshot()).isSameAs(failure);
+
+        verify(snapshotProvider).replaceMemory(snapshot);
+    }
+
+    @Test
+    void 계산에_실패하면_메모리와_저장소를_건드리지_않는다() {
+        IllegalStateException failure = new IllegalStateException("db");
+        when(tasteReader.calculateSnapshot()).thenThrow(failure);
+
+        assertThatThrownBy(() -> programQueryService.refreshMostSelectedTasteSnapshot()).isSameAs(failure);
+
+        verifyNoInteractions(snapshotProvider, snapshotStore);
+    }
+
+    @Test
+    void 갱신도_트랜잭션_밖에서_실행한다() throws Exception {
+        Transactional transactional = ProgramQueryService.class
+                .getMethod("refreshMostSelectedTasteSnapshot")
+                .getAnnotation(Transactional.class);
+
+        assertThat(transactional.propagation()).isEqualTo(Propagation.NOT_SUPPORTED);
     }
 
     private void givenSnapshot() {
