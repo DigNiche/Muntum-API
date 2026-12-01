@@ -13,6 +13,7 @@ import org.springframework.data.repository.query.Param;
 import com.digniche.muntum.curation.entity.CurationPublicationStatus;
 import com.digniche.muntum.program.entity.ProgramStatus;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -132,6 +133,70 @@ public interface CurationRepository extends JpaRepository<Curation, UUID> {
         WHERE c.id = :curationId
     """)
     int decreaseLikeCount(@Param("curationId") UUID curationId);
+
+
+    /**
+     * 여러 큐레이션을 ID 순서로 배타 잠금 조회
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+        SELECT c
+        FROM Curation c
+        WHERE c.id IN :curationIds
+        ORDER BY c.id
+    """)
+    List<Curation> findAllByIdInForUpdate(@Param("curationIds") Collection<UUID> curationIds);
+
+
+    /**
+     * 여러 큐레이션 좋아요 수 1씩 감소
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+        UPDATE Curation c
+        SET c.likeCount = c.likeCount - 1
+        WHERE c.id IN :curationIds
+    """)
+    int decreaseLikeCountIn(@Param("curationIds") Collection<UUID> curationIds);
+
+
+    /**
+     * 큐레이터의 한 번도 승인되지 않은(=프로그램과 연결되지 않은) 큐레이션 배타 잠금 조회 (id 순서)
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+        SELECT c
+        FROM Curation c
+        WHERE c.curatorId = :curatorId
+          AND c.program IS NULL
+        ORDER BY c.id
+    """)
+    List<Curation> findAllNeverApprovedByCuratorIdForUpdate(@Param("curatorId") UUID curatorId);
+
+
+    /**
+     * 사용자 삭제 시
+     * - 작성자 / 생성자 / 수정자 / 검토자 / 삭제자 Withdrawn UUID로 채우기
+     */
+    @Modifying
+    @Query("UPDATE Curation c SET c.curatorId = :withdrawnUuid WHERE c.curatorId = :userId")
+    void replaceCuratorIdWith(@Param("userId") UUID userId, @Param("withdrawnUuid") UUID withdrawnUuid);
+
+    @Modifying
+    @Query("UPDATE Curation c SET c.createdBy = :withdrawnUuid WHERE c.createdBy = :userId")
+    void replaceCreatedByWith(@Param("userId") UUID userId, @Param("withdrawnUuid") UUID withdrawnUuid);
+
+    @Modifying
+    @Query("UPDATE Curation c SET c.updatedBy = :withdrawnUuid WHERE c.updatedBy = :userId")
+    void replaceUpdatedByWith(@Param("userId") UUID userId, @Param("withdrawnUuid") UUID withdrawnUuid);
+
+    @Modifying
+    @Query("UPDATE Curation c SET c.reviewedBy = :withdrawnUuid WHERE c.reviewedBy = :userId")
+    void replaceReviewedByWith(@Param("userId") UUID userId, @Param("withdrawnUuid") UUID withdrawnUuid);
+
+    @Modifying
+    @Query("UPDATE Curation c SET c.deletedBy = :withdrawnUuid WHERE c.deletedBy = :userId")
+    void replaceDeletedByWith(@Param("userId") UUID userId, @Param("withdrawnUuid") UUID withdrawnUuid);
 
 
     /**
