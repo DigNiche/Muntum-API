@@ -5,6 +5,7 @@ import com.digniche.muntum.auth.dto.request.WithdrawRequest;
 import com.digniche.muntum.auth.service.AccessTokenService;
 import com.digniche.muntum.auth.service.AuthService;
 import com.digniche.muntum.curator.repository.CuratorApplicationRepository;
+import com.digniche.muntum.editorpick.repository.EditorPickRepository;
 import com.digniche.muntum.global.config.AuditorAwareImpl;
 import com.digniche.muntum.global.exception.BusinessException;
 import com.digniche.muntum.global.exception.ErrorCode;
@@ -62,6 +63,7 @@ import java.util.EnumSet;
 import com.digniche.muntum.auth.social.KakaoTokenVerifier;
 import com.digniche.muntum.auth.social.KakaoTokenClient;
 
+
 /**
  * 사용자 서비스
  */
@@ -79,6 +81,7 @@ public class UserService {
     private final ProgramRepository programRepository;
     private final UserTermsAgreementRepository userTermsAgreementRepository;
     private final AnnouncementRepository announcementRepository;
+    private final EditorPickRepository editorPickRepository;
     private final CuratorApplicationRepository curatorApplicationRepository;
     private final TermsRepository termsRepository;
     private final SocialAccountRepository socialAccountRepository;
@@ -472,6 +475,12 @@ public class UserService {
 //        User user = userRepository.findById(userId).orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
         String role = user.getRole().name();
         UUID withdrawnUuid = AuditorAwareImpl.toWithdrawnUserUuid(role, userId);
+
+        // 에디터픽의 생성자/수정자/삭제자 정보 치환
+        // 이전에 관리자였던 사용자도 고려하여 현재 역할과 관계없이 처리
+        editorPickRepository.replaceCreatedByWith(userId, withdrawnUuid);
+        editorPickRepository.replaceUpdatedByWith(userId, withdrawnUuid);
+        editorPickRepository.replaceDeletedByWith(userId, withdrawnUuid);
 
         switch (role) {
             case "MANAGER" -> {
