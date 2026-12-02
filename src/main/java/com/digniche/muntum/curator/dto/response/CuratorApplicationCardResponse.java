@@ -16,10 +16,10 @@ public record CuratorApplicationCardResponse(
         LocalDateTime createdAt,
         LocalDateTime updatedAt
 ) {
-    public static CuratorApplicationCardResponse from(CuratorApplication application, UserProfileResponse applicant) {
+    public static CuratorApplicationCardResponse from(CuratorApplication application) {
         return new CuratorApplicationCardResponse(
                 application.getId(),
-                applicant,
+                UserProfileResponse.from(application.getApplicant()),
                 ApplicantStatusInfoResponse.from(application),
                 application.getCreatedAt(),
                 application.getUpdatedAt()

@@ -67,7 +67,10 @@ public class AuthService {
 
         User committedUser = transactionTemplate.execute(status -> {
 
-            if (userRepository.existsByEmail(request.email())) {
+            if (userRepository.existsByEmailAndStatusNot(
+                    request.email(),
+                    UserStatus.DELETED
+            )) {
                 throw new BusinessException(ErrorCode.EMAIL_ALREADY_EXISTS);
             }
 
