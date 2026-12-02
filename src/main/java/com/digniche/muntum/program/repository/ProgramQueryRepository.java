@@ -1,15 +1,11 @@
 package com.digniche.muntum.program.repository;
 
 import com.digniche.muntum.program.entity.Program;
-import com.digniche.muntum.program.entity.ProgramStatus;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
-import org.springframework.data.repository.query.Param;
 
-import java.util.Collection;
-import java.util.List;
 import java.util.UUID;
 
 /**
@@ -76,72 +72,4 @@ public interface ProgramQueryRepository extends Repository<Program, UUID> {
             nativeQuery = true
     )
     Page<Program> findProgramsOrderByMostSelectedTasteKeyword(Pageable pageable);
-
-
-    /**
-     * 취향 키워드 순위 조회
-     * - 사용자들이 취향 키워드로 고른 수가 많은 순, 같으면 먼저 등록된 키워드 순
-     * - 활성이고 삭제되지 않은 키워드만. 아무도 고르지 않은 키워드는 나오지 않는다
-     * - SELECT 순서는 record 필드 순서와 같아야 한다 (Spring Data가 생성자 호출로 바꿔 실행)
-     */
-    @Query("""
-            SELECT k.id, k.name, COUNT(uk)
-            FROM UserKeyword uk
-            JOIN uk.keyword k
-            WHERE k.active = true
-            AND k.deletedAt IS NULL
-            GROUP BY k.id, k.name, k.createdAt
-            ORDER BY COUNT(uk) DESC, k.createdAt ASC, k.id ASC
-            """)
-    List<TasteKeywordSelectionCount> findKeywordSelectionRanking();
-
-
-    /**
-     * 키워드별 후보 프로그램 id 조회
-     * - 주어진 상태이고 삭제되지 않은 프로그램. 삭제 표시된 연결은 제외
-     * - SELECT 순서는 record 필드 순서와 같아야 한다 (Spring Data가 생성자 호출로 바꿔 실행)
-     */
-    @Query("""
-            SELECT pk.keyword.id, p.id
-            FROM ProgramKeyword pk
-            JOIN pk.program p
-            WHERE pk.keyword.id IN :keywordIds
-            AND pk.deletedAt IS NULL
-            AND p.status = :status
-            AND p.deletedAt IS NULL
-            """)
-    List<TasteKeywordProgram> findMostSelectedTasteCandidates(@Param("keywordIds") Collection<UUID> keywordIds, @Param("status") ProgramStatus status);
-
-    /**
-     * 뽑은 프로그램 재확인: 주어진 id 중 주어진 상태이고 삭제되지 않은 것만
-     */
-    @Query("SELECT p FROM Program p WHERE p.id IN :ids AND p.status = :status AND p.deletedAt IS NULL")
-    List<Program> findAliveByIds(@Param("ids") Collection<UUID> ids, @Param("status") ProgramStatus status);
-
-
-    /**
-     * 스크랩 많은 프로그램 순 조회
-     * - 스크랩이 1개 이상 있는 프로그램만 조회됨
-     * - 정렬: 스크랩 많은 순 -> 최신 등록순
-     */
-    @Query(
-            value = """
-                    SELECT p
-                    FROM Scrap s
-                    JOIN s.program p
-                    WHERE p.status IN :statuses
-                    AND p.deletedAt IS NULL
-                    GROUP BY p
-                    ORDER BY COUNT(s) DESC, p.createdAt DESC, p.id DESC
-                    """,
-            countQuery = """
-                    SELECT COUNT(DISTINCT p)
-                    FROM Scrap s
-                    JOIN s.program p
-                    WHERE p.status IN :statuses
-                    AND p.deletedAt IS NULL
-                    """
-    )
-    Page<Program> findProgramsOrderByScrapCount(@Param("statuses") Collection<ProgramStatus> statuses, Pageable pageable);
-
 }

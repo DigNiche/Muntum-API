@@ -4,7 +4,6 @@ import com.digniche.muntum.curation.entity.Curation;
 import com.digniche.muntum.curationlike.dto.response.CurationLikeResponse;
 import com.digniche.muntum.curation.entity.CurationPublicationStatus;
 import com.digniche.muntum.curation.entity.CurationStatus;
-import com.digniche.muntum.global.auditor.UserDisplay;
 import com.digniche.muntum.user.dto.response.CuratorProfileResponse;
 
 import java.time.LocalDateTime;
@@ -24,14 +23,12 @@ public record ManagerCurationDetailResponse(
         CurationPublicationStatus publicationStatus,
         CurationLikeResponse like,
         String changeRequestReason,
-        UUID reviewerId,
-        String reviewerNickname,
+        UUID reviewedBy,
         LocalDateTime reviewedAt,
         LocalDateTime createdAt,
         LocalDateTime updatedAt
 ) {
-
-    public static ManagerCurationDetailResponse from(Curation curation, CuratorProfileResponse curator, List<CurationImageResponse> images, CurationLikeResponse like, UserDisplay reviewer) {
+    public static ManagerCurationDetailResponse from(Curation curation, CuratorProfileResponse curator, List<CurationImageResponse> images, CurationLikeResponse like) {
         return new ManagerCurationDetailResponse(
                 curation.getId(),
                 curation.getProgram() != null
@@ -47,8 +44,7 @@ public record ManagerCurationDetailResponse(
                 curation.getPublicationStatus(),
                 like,
                 curation.getChangeRequestReason(),
-                reviewer != null ? reviewer.id() : null,
-                reviewer != null ? reviewer.nickname() : null,
+                curation.getReviewedBy(),
                 curation.getReviewedAt(),
                 curation.getCreatedAt(),
                 curation.getUpdatedAt()

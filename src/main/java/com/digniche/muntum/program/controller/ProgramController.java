@@ -149,6 +149,17 @@ public class ProgramController {
         return ResponseEntity.ok(ApiResponse.success("인기 키워드 프로그램 목록 조회에 성공했습니다.", response));
     }
 
+    // 섹션별 목록 조회 : 스크랩 많은 순
+    // 지금 주목받는 섹션용. chip 없음.
+    @GetMapping("/hot")
+    public ResponseEntity<ApiResponse<PageResponse<ProgramCardResponse>>> getHotPrograms(
+            @PageableDefault(size = 20) Pageable pageable
+    ) {
+        PageResponse<ProgramCardResponse> response =
+                programService.getProgramsByMostScrapped(pageable);
+
+        return ResponseEntity.ok(ApiResponse.success("스크랩 많은 프로그램 목록 조회에 성공했습니다.", response));
+    }
     /**
      * 지도
      */

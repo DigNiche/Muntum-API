@@ -117,8 +117,8 @@ class CurationLikeLockTimeoutTest {
         DataAccessException e;
         try {
             e = catchThrowableOfType(
-                    DataAccessException.class,
-                    () -> curationLikeService.like(curationId, userId, UserRole.AUDIENCE));
+                    () -> curationLikeService.like(curationId, userId, UserRole.AUDIENCE),
+                    DataAccessException.class);
         } finally {
             release.countDown();
             holder.get(10, TimeUnit.SECONDS);
