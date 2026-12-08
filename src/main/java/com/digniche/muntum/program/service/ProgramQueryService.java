@@ -34,4 +34,19 @@ public class ProgramQueryService {
         Page<Program> programPage = programQueryRepository.findProgramsOrderByMostSelectedTasteKeyword(unsorted);
         return PageResponse.from(programService.toCardResponsePage(programPage));
     }
+
+    /**
+     * 스크랩 많은 순 프로그램 목록 조회
+     * - 운영 중(ACTIVE) 프로그램만 보여 준다
+     */
+    public PageResponse<ProgramCardResponse> getProgramsByMostScrapped(Pageable pageable) {
+        // 정렬(순서)은 쿼리에서 정해지므로 요청의 Pageable sort는 무시한다
+        Pageable unsorted = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize());
+
+        Page<Program> programPage = programQueryRepository.findProgramsOrderByScrapCount(
+                ProgramService.ACTIVE_ONLY,
+                unsorted
+        );
+        return PageResponse.from(programService.toCardResponsePage(programPage));
+    }
 }

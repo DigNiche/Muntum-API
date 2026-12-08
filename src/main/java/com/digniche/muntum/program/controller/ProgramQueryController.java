@@ -34,4 +34,16 @@ public class ProgramQueryController {
         PageResponse<ProgramCardResponse> response = programQueryService.getMostSelectedTastePrograms(pageable);
         return ResponseEntity.ok(ApiResponse.success("많은 사용자가 선택한 취향 키워드 순 프로그램 목록 조회에 성공했습니다.", response));
     }
+
+    /**
+     * 섹션별 목록 조회 : 스크랩 많은 순
+     * - 지금 주목 받는 섹션용
+     */
+    @GetMapping("/hot")
+    public ResponseEntity<ApiResponse<PageResponse<ProgramCardResponse>>> getHotPrograms(
+            @PageableDefault(size = 20) Pageable pageable
+    ) {
+        PageResponse<ProgramCardResponse> response = programQueryService.getProgramsByMostScrapped(pageable);
+        return ResponseEntity.ok(ApiResponse.success("스크랩 많은 프로그램 목록 조회에 성공했습니다.", response));
+    }
 }

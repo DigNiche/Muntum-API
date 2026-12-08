@@ -253,7 +253,74 @@ final class EditorPickImageContentValidator {
             );
         }
     }
+    private static void validateWebpFrame(
+            byte[] data, int start, int end
+    ) throws IOException {
+        boolean hasImage = false;
+        int frameWidth = 1 + u24(data, start + 6);
+        int frameHeight = 1 + u24(data, start + 9);
 
+        for (int offset = start + 16; offset < end; ) {
+            if (end - offset < 8) {
+                throw new IOException("Invalid WebP frame chunk");
+            }
+
+            long size = u32(data, offset + 4);
+            int payload = offset + 8;
+            long next = payload + size + (size & 1L);
+
+            if (next > end) {
+                throw new IOException("Truncated WebP frame chunk");
+            }
+
+            int width;
+            int height;
+
+            if (tag(data, offset, "VP8 ")) {
+                if (size < 10
+                        || (data[payload] & 1) != 0
+                        || (data[payload + 3] & 255) != 0x9d
+                        || (data[payload + 4] & 255) != 0x01
+                        || (data[payload + 5] & 255) != 0x2a) {
+                    throw new IOException("Invalid VP8 frame header");
+                }
+
+                width = u16(data, payload + 6) & 0x3fff;
+                height = u16(data, payload + 8) & 0x3fff;
+
+            } else if (tag(data, offset, "VP8L")) {
+                if (size < 5 || (data[payload] & 255) != 0x2f) {
+                    throw new IOException("Invalid VP8L frame header");
+                }
+
+                long bits = u32(data, payload + 1);
+
+                if ((bits >>> 29) != 0) {
+                    throw new IOException("Invalid VP8L frame version");
+                }
+
+                width = 1 + (int) (bits & 0x3fff);
+                height = 1 + (int) ((bits >>> 14) & 0x3fff);
+
+            } else {
+                offset = (int) next;
+                continue;
+            }
+
+            if (hasImage
+                    || width != frameWidth
+                    || height != frameHeight) {
+                throw new IOException("Invalid WebP frame image");
+            }
+
+            hasImage = true;
+            offset = (int) next;
+        }
+
+        if (!hasImage) {
+            throw new IOException("WebP frame image data missing");
+        }
+    }
     /**
      * 가로, 세로, 전체 픽셀 개수 검증
      */
