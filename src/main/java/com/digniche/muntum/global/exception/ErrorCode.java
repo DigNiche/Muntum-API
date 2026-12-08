@@ -88,6 +88,11 @@ public enum ErrorCode {
     TOO_MANY_PROGRAM_IMAGES("I006", "프로그램 공식 포스터 이미지는 최대 5개만 등록할 수 있습니다.", HttpStatus.BAD_REQUEST),
     UNSUPPORTED_IMAGE_TYPE("I007", "지원하지 않는 이미지 형식입니다.", HttpStatus.BAD_REQUEST),
     PROGRAM_IMAGE_REQUIRED("I008", "프로그램 공식 포스터 이미지는 최소 1개 등록해야 합니다.", HttpStatus.BAD_REQUEST),
+    // 에디터픽
+    EDITOR_PICK_NOT_FOUND("EP001", "존재하지 않는 에디터픽입니다", HttpStatus.NOT_FOUND),
+    DUPLICATE_EDITOR_PICK_PROGRAM("EP002", "동일한 프로그램을 중복으로 연결할 수 없습니다", HttpStatus.BAD_REQUEST),
+    INVALID_EDITOR_PICK_PROGRAM("EP003", "숨김 또는 삭제된 프로그램은 에디터픽에 연결할 수 없습니다", HttpStatus.BAD_REQUEST),
+    EDITOR_PICK_IMAGE_REQUIRED("EP004", "에디터픽 대표 이미지를 등록해야 합니다", HttpStatus.BAD_REQUEST),
 
     // 큐레이션
     CURATION_NOT_FOUND("CU001", "존재하지 않는 큐레이션입니다", HttpStatus.NOT_FOUND),
