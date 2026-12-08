@@ -16,6 +16,7 @@ import com.digniche.muntum.user.entity.User;
 import com.digniche.muntum.user.entity.UserRole;
 import com.digniche.muntum.user.repository.SocialAccountRepository;
 import com.digniche.muntum.user.repository.UserRepository;
+import com.digniche.muntum.editorpick.repository.EditorPickRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -78,6 +79,7 @@ class UserServiceWithdrawRedisTest {
     }
 
     @Mock private UserRepository userRepository;
+    @Mock private EditorPickRepository editorPickRepository;
     @Mock private SocialAccountRepository socialAccountRepository;
     @Mock private PasswordEncoder passwordEncoder;
     @Mock private CurationLikeService curationLikeService;

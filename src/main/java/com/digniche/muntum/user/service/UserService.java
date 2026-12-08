@@ -10,6 +10,7 @@ import com.digniche.muntum.curation.service.CurationService;
 import com.digniche.muntum.curationlike.service.CurationLikeService;
 import com.digniche.muntum.curator.entity.CuratorApplicationStatus;
 import com.digniche.muntum.curator.repository.CuratorApplicationRepository;
+import com.digniche.muntum.editorpick.repository.EditorPickRepository;
 import com.digniche.muntum.global.auditor.UserDisplayNames;
 import com.digniche.muntum.global.config.AuditorAwareImpl;
 import com.digniche.muntum.global.exception.BusinessException;
@@ -70,6 +71,7 @@ import java.util.EnumSet;
 import com.digniche.muntum.auth.social.KakaoTokenVerifier;
 import com.digniche.muntum.auth.social.KakaoTokenClient;
 
+
 /**
  * 사용자 서비스
  */
@@ -88,6 +90,7 @@ public class UserService {
     private final ProgramKeywordRepository programKeywordRepository;
     private final UserTermsAgreementRepository userTermsAgreementRepository;
     private final AnnouncementRepository announcementRepository;
+    private final EditorPickRepository editorPickRepository;
     private final CuratorApplicationRepository curatorApplicationRepository;
     private final TermsRepository termsRepository;
     private final SocialAccountRepository socialAccountRepository;
@@ -488,6 +491,12 @@ public class UserService {
 
         // 검토가 확정되지 않은(대기) 큐레이터 지원서 삭제 (승인·반려로 확정된 지원서만 남김)
         curatorApplicationRepository.deleteByApplicantIdAndStatus(userId, CuratorApplicationStatus.PENDING);
+
+        // 에디터픽의 생성자/수정자/삭제자 정보 치환
+        // 이전에 관리자였던 사용자도 고려하여 현재 역할과 관계없이 처리
+        editorPickRepository.replaceCreatedByWith(userId, withdrawnUuid);
+        editorPickRepository.replaceUpdatedByWith(userId, withdrawnUuid);
+        editorPickRepository.replaceDeletedByWith(userId, withdrawnUuid);
 
         switch (role) {
             case "MANAGER" -> {
