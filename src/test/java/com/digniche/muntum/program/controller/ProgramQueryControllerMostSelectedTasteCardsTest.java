@@ -7,6 +7,7 @@ import com.digniche.muntum.program.dto.response.TasteKeywordProgramCardResponse;
 import com.digniche.muntum.program.entity.ProgramStatus;
 import com.digniche.muntum.program.entity.ProgramType;
 import com.digniche.muntum.program.service.ProgramQueryService;
+import com.digniche.muntum.program.service.VibeMateProgramService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -41,6 +42,7 @@ class ProgramQueryControllerMostSelectedTasteCardsTest {
     @Autowired MockMvc mockMvc;
 
     @MockitoBean ProgramQueryService programQueryService;
+    @MockitoBean VibeMateProgramService vibeMateProgramService;
     @MockitoBean JwtAuthenticationFilter jwtAuthenticationFilter; // 슬라이스가 Filter Bean을 끌어온다
 
     @Test
