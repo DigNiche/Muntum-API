@@ -248,9 +248,9 @@ class VibeMateQueryRepositoryTest {
 
     @Test @DisplayName("F-1 기본 데이터") void f1() { assertResult("me", l("P3", "P7"), null); }
 
-    @Test @DisplayName("F-2 내 스크랩 P3 제외") void f2() {
+    @Test @DisplayName("F-2 내 스크랩 P3 제외 → 1개만 남으면 빈 결과") void f2() {
         scrap("me", "P3"); flushAndClear();
-        assertResult("me", l("P7"), null);
+        assertResult("me", l(), VibeMateRecommendationEmptyReason.NO_CANDIDATES);
     }
 
     @Test @DisplayName("F-3 C 스크랩 삭제 → 취향 메이트 부족") void f3() {
@@ -271,11 +271,11 @@ class VibeMateQueryRepositoryTest {
         assertResult("me", l("P3", "P7"), null);
     }
 
-    @Test @DisplayName("F-8 싫어요 제외") void f8() {
+    @Test @DisplayName("F-8 싫어요 제외 → 1개만 남으면 빈 결과") void f8() {
         react("me", "P3", ReactionType.DISLIKE);
         react("me", "P7", ReactionType.LIKE);
         flushAndClear();
-        assertResult("me", l("P7"), null);
+        assertResult("me", l(), VibeMateRecommendationEmptyReason.NO_CANDIDATES);
     }
 
     @Test @DisplayName("F-9 2단계에서도 싫어요 제외") void f9() {

@@ -70,9 +70,9 @@ class ProgramQueryControllerVibeMateTest {
     }
 
     @Test
-    @DisplayName("W-1 파라미터를 생략하면 page 0, size 10이고 빈 사유를 내린다")
+    @DisplayName("W-1 파라미터를 생략하면 page 0, size 8이고 빈 사유를 내린다")
     void w1() throws Exception {
-        when(vibeMateProgramService.getSimilarUsersScrapPrograms(USER_ID, 0, 10))
+        when(vibeMateProgramService.getSimilarUsersScrapPrograms(USER_ID, 0, 8))
                 .thenReturn(response(List.of(), VibeMateRecommendationEmptyReason.NOT_ENOUGH_VIBEMATE));
 
         mockMvc.perform(get(PATH))
@@ -84,16 +84,16 @@ class ProgramQueryControllerVibeMateTest {
                 .andExpect(jsonPath("$.status").doesNotExist())
                 .andExpect(jsonPath("$.error").doesNotExist());
 
-        verify(vibeMateProgramService).getSimilarUsersScrapPrograms(USER_ID, 0, 10);
+        verify(vibeMateProgramService).getSimilarUsersScrapPrograms(USER_ID, 0, 8);
     }
 
     @ParameterizedTest
     @CsvSource({
-            "size, 0, 0, 10",
-            "size, -1, 0, 10",
-            "size, abc, 0, 10",
+            "size, 0, 0, 8",
+            "size, -1, 0, 8",
+            "size, abc, 0, 8",
             "size, 100000, 0, 2000",
-            "page, -1, 0, 10"
+            "page, -1, 0, 8"
     })
     @DisplayName("W-2 범위를 벗어난 page·size는 오류 없이 기본값·Spring 상한(2000)으로 바꾼다")
     void w2(String name, String value, int page, int size) throws Exception {
@@ -108,12 +108,12 @@ class ProgramQueryControllerVibeMateTest {
     @Test
     @DisplayName("W-3 sort를 보내도 무시한다")
     void w3() throws Exception {
-        when(vibeMateProgramService.getSimilarUsersScrapPrograms(USER_ID, 0, 10))
+        when(vibeMateProgramService.getSimilarUsersScrapPrograms(USER_ID, 0, 8))
                 .thenReturn(response(List.of(), VibeMateRecommendationEmptyReason.NO_CANDIDATES));
 
         mockMvc.perform(get(PATH).param("sort", "title,desc")).andExpect(status().isOk());
 
-        verify(vibeMateProgramService).getSimilarUsersScrapPrograms(USER_ID, 0, 10);
+        verify(vibeMateProgramService).getSimilarUsersScrapPrograms(USER_ID, 0, 8);
     }
 
     @Test

@@ -82,9 +82,9 @@ public class ProgramQueryController {
     @GetMapping("/me/vibe-mate-recommend")
     public ResponseEntity<ApiResponse<VibeMateProgramPageResponse>> getSimilarUsersScrapPrograms(
             @AuthenticationPrincipal UserPrincipal userPrincipal,
-            @PageableDefault(size = 10) Pageable pageable
+            @PageableDefault(size = 8) Pageable pageable
     ) {
-        // 정렬은 추천 로직이 정하므로 sort는 넘기지 않는다
+        // 정렬은 추천 로직이 결정하므로 sort는 넘기지 않음
         VibeMateProgramPageResponse response = vibeMateProgramService.getSimilarUsersScrapPrograms(
                 userPrincipal.getUserId(), pageable.getPageNumber(), pageable.getPageSize());
         return ResponseEntity.ok(ApiResponse.success("취향이 비슷한 유저 스크랩 프로그램 목록 조회에 성공했습니다.", response));
