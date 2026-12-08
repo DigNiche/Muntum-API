@@ -11,7 +11,10 @@ import java.time.LocalDateTime;
 import java.util.UUID;
 
 @Entity
-@Table(name = "users")
+@Table(name = "users",
+        indexes = {
+            @Index(name = "idx_users_updated_by", columnList = "updated_by")    // 관리자 탈퇴 시 수정자 치환용
+})
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class User extends BaseEntity {
@@ -52,12 +55,6 @@ public class User extends BaseEntity {
 
     @Column(name = "last_login_at")
     private LocalDateTime lastLoginAt = null;
-
-    @Column(name = "deleted_at")
-    private LocalDateTime deletedAt = null;
-
-    @Column(name = "deleted_by")
-    private UUID deletedBy = null;
 
     @Builder
     public User(
@@ -124,18 +121,6 @@ public class User extends BaseEntity {
      * 삭제
      */
     public void clearProfileImage() { this.profileImageUrl = null; }
-
-    /**
-     * 사용자 소프트 삭제로 인한 타 Entity의 사용자 정보 마스킹
-     */
-    public void maskDeletedUserInfo(String addMaskingLetter, String withdrawalNicknamePrefix) {
-        this.email = this.email + addMaskingLetter;
-        this.nickname = withdrawalNicknamePrefix + addMaskingLetter;
-        if (this.password != null) {
-            this.password = this.password + addMaskingLetter;
-        }
-        this.profileImageUrl = null;
-    }
 
     /**
      * 소셜 로그인 신규 사용자 생성

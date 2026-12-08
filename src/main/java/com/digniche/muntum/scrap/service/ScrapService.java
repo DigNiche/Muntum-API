@@ -81,6 +81,7 @@ public class ScrapService {
 
     /**
      * 내 스크랩 목록 조회
+     * - 종료(ENDED) 프로그램은 맨 뒤로 보내고, 각 그룹 안은 요청한 정렬 기준(sort)을 따른다
      */
     public PageResponse<ProgramCardResponse> getMyScraps(
             UUID userId,
@@ -98,6 +99,7 @@ public class ScrapService {
         Page<Scrap> scrapPage = scrapRepository.findMyScrapsWithProgram(
                 userId,
                 SCRAPPABLE,
+                ProgramStatus.ENDED,
                 pageable
         );
 

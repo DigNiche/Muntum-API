@@ -136,30 +136,6 @@ public interface ProgramRepository extends JpaRepository<Program, UUID> {
             @Param("weekEnd") LocalDate weekEnd,
             Pageable pageable
     );
-    // 스크랩 많은 프로그램 순 조회
-    // 스크랩이 1개 이상 있는 프로그램만 조회됨
-    @Query(
-            value = """
-    SELECT p
-    FROM Scrap s
-    JOIN s.program p
-    WHERE p.status IN :statuses
-    AND p.deletedAt IS NULL
-    GROUP BY p
-    ORDER BY COUNT(s) DESC, p.createdAt DESC, p.id DESC
-    """,
-                countQuery = """
-    SELECT COUNT(DISTINCT p)
-    FROM Scrap s
-    JOIN s.program p
-    WHERE p.status IN :statuses
-    AND p.deletedAt IS NULL
-    """
-    )
-    Page<Program> findProgramsOrderByScrapCount(
-            @Param("statuses") Collection<ProgramStatus> statuses,
-            Pageable pageable
-    );
     // 키워드 검색: 사용자가 직접 선택한 keywordIds와 많이 매칭된 프로그램 순
     // 정렬: 매칭 수 DESC → 안 끝난 것 먼저(마감임박순) → 끝난 것(최근 종료순) → 미입력 맨 뒤
     @Query(
