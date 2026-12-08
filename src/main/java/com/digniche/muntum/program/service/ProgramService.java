@@ -67,7 +67,8 @@ public class ProgramService {
 
     private static final List<ProgramStatus> MANAGER_VIEWABLE = List.of(ProgramStatus.ACTIVE, ProgramStatus.HIDDEN, ProgramStatus.ENDED);
     private static final int MAP_MAX_RESULTS = 200;
-    private static final List<ProgramStatus> ACTIVE_ONLY = List.of(ProgramStatus.ACTIVE); // 현재 운영중
+    // ProgramQueryService(같은 패키지)도 쓰도록 package-private으로 둔다
+    static final List<ProgramStatus> ACTIVE_ONLY = List.of(ProgramStatus.ACTIVE); // 현재 운영중
     private static final List<ProgramStatus> PUBLIC_VIEWABLE = List.of(ProgramStatus.ACTIVE, ProgramStatus.ENDED); // 운영중+운영종료
 
     // 일반 프로그램 등록 api
@@ -235,18 +236,6 @@ public class ProgramService {
         return PageResponse.from(toCardResponsePage(programPage));
     }
 
-    // 프로그램 목록 정렬 조회 : 스크랩 많은 순
-    @Transactional(readOnly = true)
-    public PageResponse<ProgramCardResponse> getProgramsByMostScrapped(Pageable pageable) {
-        Page<Program> programPage = programRepository.findProgramsOrderByScrapCount(
-                ACTIVE_ONLY,
-                pageable
-        );
-
-        return PageResponse.from(toCardResponsePage(programPage));
-    }
-
-
     private Sort createSort(ProgramSortType sort, Sort.Direction order) {
         Sort primarySort = Sort.by(order, sort.getProperty());
         // 1차 정렬이 createdAt이면 보조 키로 createdAt을 또 넣으면 중복이라, id만 붙인다.
@@ -332,7 +321,7 @@ public class ProgramService {
                 .map(ProgramKeywordResponse::from)
                 .toList();
         ProgramReactionSummaryResponse reaction = programReactionService.getReactionSummary(programId, userId);
-        CuratorProfileResponse curator = curatorProfileService.getCuratorProfile(program.getCreatedBy());
+        CuratorProfileResponse curator = curatorProfileService.getCurationAuthorProfile(program.getCreatedBy());
         List<PublicCurationSummaryResponse> curations = publicCurationQueryService.getAllSummaries(programId, userId);
         return ProgramResponse.from(program, images, keywords, reaction, curator, curations);
     }
@@ -653,28 +642,6 @@ public class ProgramService {
             }
         };
     }
-/*
-    // 큐레이터 소개 카드 생성
-    private CuratorProfileResponse getCuratorProfile(UUID createdBy) {
-        String curator = createdBy.toString();
-        String prefix = curator.substring(0, AuditorAwareImpl.WITHDRAWN_MANAGER_UUID_PREFIX.length());
-//        String suffix = curator.substring(curator.length() - 4).toUpperCase();
-
-        // 탈퇴한 관리자 / 큐레이터
-        switch (prefix) {
-            case AuditorAwareImpl.WITHDRAWN_MANAGER_UUID_PREFIX -> {
-                return CuratorProfileResponse.from(createdBy, UserRole.MANAGER.name(), WITHDRAWN_MANAGER_NICKNAME); //  + " " + suffix);
-            }
-            case AuditorAwareImpl.WITHDRAWN_CURATOR_UUID_PREFIX -> {
-                return CuratorProfileResponse.from(createdBy, UserRole.CURATOR.name(), WITHDRAWN_CURATOR_NICKNAME); // + " " + suffix);
-            }
-        }
-
-        // Active 관리자 / 큐레이터
-        User user = userRepository.findById(createdBy).orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
-        String nickname = (user.getRole().equals(UserRole.MANAGER)) ? WITHDRAWN_MANAGER_NICKNAME : user.getNickname();
-        return CuratorProfileResponse.from(user.getId(), user.getRole().name(), nickname);
-    }*/
 
     @Transactional
     public ProgramResponse updateProgramStatus(UUID programId, ProgramStatus status) {
