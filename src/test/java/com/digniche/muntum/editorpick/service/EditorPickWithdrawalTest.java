@@ -37,6 +37,13 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
+import com.digniche.muntum.curation.repository.CurationImageRepository;
+import com.digniche.muntum.curation.repository.CurationRepository;
+import com.digniche.muntum.curation.service.CurationService;
+import com.digniche.muntum.curationlike.service.CurationLikeService;
+import com.digniche.muntum.keyword.repository.ProgramKeywordRepository;
+import com.digniche.muntum.program.repository.ProgramImageRepository;
+import com.digniche.muntum.search.service.RecentSearchService;
 
 @ExtendWith(MockitoExtension.class)
 class EditorPickWithdrawalTest {
@@ -66,6 +73,13 @@ class EditorPickWithdrawalTest {
     @Mock SocialTokenCipher cipher;
     @Mock PlatformTransactionManager transactionManager;
     @Mock TransactionStatus transactionStatus;
+    @Mock CurationLikeService curationLikeService;
+    @Mock CurationService curationService;
+    @Mock CurationRepository curationRepository;
+    @Mock CurationImageRepository curationImageRepository;
+    @Mock ProgramImageRepository programImageRepository;
+    @Mock ProgramKeywordRepository programKeywordRepository;
+    @Mock RecentSearchService recentSearchService;
     @InjectMocks UserService service;
 
     @BeforeEach
@@ -121,12 +135,23 @@ class EditorPickWithdrawalTest {
 
     private User setupUser(UserRole role) {
         User user = mock(User.class);
+
         when(user.getId()).thenReturn(USER_ID);
         when(user.getRole()).thenReturn(role);
         when(user.getPassword()).thenReturn("hash");
-        when(users.findById(USER_ID)).thenReturn(Optional.of(user));
-        when(socialAccounts.findByUserId(USER_ID)).thenReturn(Optional.empty());
-        when(passwordEncoder.matches("password", "hash")).thenReturn(true);
+
+        when(users.findById(USER_ID))
+                .thenReturn(Optional.of(user));
+
+        when(users.findByIdForUpdate(USER_ID))
+                .thenReturn(Optional.of(user));
+
+        when(socialAccounts.findByUserId(USER_ID))
+                .thenReturn(Optional.empty());
+
+        when(passwordEncoder.matches("password", "hash"))
+                .thenReturn(true);
+
         return user;
     }
 }
