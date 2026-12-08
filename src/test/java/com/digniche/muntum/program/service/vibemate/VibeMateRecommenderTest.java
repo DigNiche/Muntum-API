@@ -146,12 +146,14 @@ class VibeMateRecommenderTest {
         when(repository.countScrappersAmong(anyCollection(), any())).thenReturn(3L);
         UUID x = UUID.randomUUID();
         UUID y = UUID.randomUUID();
-        when(repository.countScrapsByProgramAmong(anyCollection(), any(), anyLong())).thenReturn(List.of(c(x, 2), c(y, 2)));
+        UUID z = UUID.randomUUID();
+        when(repository.countScrapsByProgramAmong(anyCollection(), any(), anyLong())).thenReturn(List.of(c(x, 2), c(y, 2), c(z, 2)));
         when(repository.findMyReactedProgramIds(ME, ReactionType.DISLIKE)).thenReturn(List.of(x));
         everyone(10);
         everyoneCounts.put(y, 2L);
+        everyoneCounts.put(z, 2L);
         VibeMateRecommendationResult r = recommender.recommend(ME);
-        assertThat(r.programIds()).containsExactly(y);
+        assertThat(r.programIds()).containsExactlyInAnyOrder(y, z);
         assertThat(r.emptyReason()).isNull();
     }
 
@@ -179,11 +181,13 @@ class VibeMateRecommenderTest {
         coScrapMates(randomIds(2));
         when(repository.countScrappersAmong(anyCollection(), any())).thenReturn(3L);
         UUID x = UUID.randomUUID();
-        when(repository.countScrapsByProgramAmong(anyCollection(), any(), anyLong())).thenReturn(List.of(c(x, 2)));
+        UUID y = UUID.randomUUID();
+        when(repository.countScrapsByProgramAmong(anyCollection(), any(), anyLong())).thenReturn(List.of(c(x, 2), c(y, 2)));
         everyoneCounts.put(x, 2L);
+        everyoneCounts.put(y, 2L);
         everyone(10);
         VibeMateRecommendationResult r = recommender.recommend(ME);
-        assertThat(r.programIds()).containsExactly(x);
+        assertThat(r.programIds()).containsExactlyInAnyOrder(x, y);
         verify(repository, times(1)).countScrappersAmong(anyCollection(), any());
         verify(repository, times(1)).countScrappersAmong(argThat((Collection<UUID> ids) -> ids.size() == 3), any());
     }

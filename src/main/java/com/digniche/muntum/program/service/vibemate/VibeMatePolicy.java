@@ -36,7 +36,7 @@ public final class VibeMatePolicy {
     public static final ProgramStatus COUNTED_PROGRAM_STATUS = ProgramStatus.ACTIVE;
 
     // 프로그램 최종 추천 결과가 최소 N개보다 작으면 빈 결과로 반환
-    public static final int MIN_FINAL_MATCHED_PROGRAMS = 1;
+    public static final int MIN_FINAL_MATCHED_PROGRAMS = 2;
 
 
     // O, o_p 스냅샷: 서버 시작 뒤 첫 갱신까지(초). 그 전에는 요청마다 DB에서 센다
